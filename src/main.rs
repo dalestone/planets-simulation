@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use std::env;
 use std::f64::consts::TAU;
 
 const TRAIL_LENGTH: usize = 180;
@@ -81,11 +82,20 @@ enum ViewMode {
     ThreeD,
 }
 
+struct CaptureMode {
+    enabled: bool,
+    frame: u32,
+}
+
 #[macroquad::main("Sun And Planets 3D")]
 async fn main() {
     let mut bodies = create_solar_system();
     let mut time_scale = DEFAULT_TIME_SCALE;
     let mut view_mode = ViewMode::ThreeD;
+    let mut capture_mode = CaptureMode {
+        enabled: env::var("CAPTURE_SCREENSHOTS").ok().as_deref() == Some("1"),
+        frame: 0,
+    };
     let mut camera = CameraState {
         yaw: 0.75,
         pitch: 0.55,
@@ -121,6 +131,9 @@ async fn main() {
         let dt_seconds = f64::from(get_frame_time()) * time_scale;
         step_simulation(&mut bodies, dt_seconds);
         render(&bodies, time_scale, &camera, view_mode);
+        if handle_capture_mode(&mut capture_mode, &mut view_mode) {
+            break;
+        }
         next_frame().await;
     }
 }
@@ -698,6 +711,29 @@ fn format_time_scale(time_scale: f64) -> String {
     } else {
         format!("{:.1} days/sec", time_scale / 86_400.0)
     }
+}
+
+fn handle_capture_mode(capture_mode: &mut CaptureMode, view_mode: &mut ViewMode) -> bool {
+    if !capture_mode.enabled {
+        return false;
+    }
+
+    capture_mode.frame += 1;
+    match capture_mode.frame {
+        20 => {
+            get_screen_data().export_png("screenshots/planets-3d.png");
+        }
+        30 => {
+            *view_mode = ViewMode::TwoD;
+        }
+        50 => {
+            get_screen_data().export_png("screenshots/planets-2d.png");
+        }
+        55 => return true,
+        _ => {}
+    }
+
+    false
 }
 
 fn update_camera(camera: &mut CameraState) {
